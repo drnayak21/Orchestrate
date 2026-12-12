@@ -27,15 +27,19 @@ def creative_tool(packet, dataset):
         linked=ad['media_path']
         if not linked:
             continue
-        path=(dataset/linked).resolve()
-        if not path.is_relative_to((dataset/'media').resolve()):
-            continue
         ids={d['delivery_id'] for d in packet['deliveries'] if d['ad_id']==key}
         segments=[s for s in packet['video_segment_metrics'] if s['delivery_id'] in ids]
         seconds={0}
         for s in segments:
             seconds.add(round((s['segment_start_ms']+s['segment_end_ms'])/2000,2))
-        observations[key]=[inspect_asset(path,t) for t in sorted(seconds)]
+        observations[key]=[]
+        for asset in linked.splitlines():
+            path=(dataset/asset.strip()).resolve()
+            if not path.is_relative_to((dataset/'media').resolve()):
+                continue
+            times=sorted(seconds) if path.suffix.lower() in {'.mp4','.webm','.mov'} else [0]
+            for t in times:
+                observations[key].append(dict(inspect_asset(path,t),asset=asset.strip()))
     return observations
 
 
@@ -98,6 +102,7 @@ def recommendation(packet, observations, allocations, refs):
             if len(obs.get('ocr',''))>=5:
                 detail=obs['ocr'][:180]
                 if obs['second'] is not None: detail=f"{obs['second']:.2f}s: {detail}"
+                detail=f"{Path(obs['asset']).name} — {detail}" 
                 options.append((a['ad_id'],'on-screen text',detail))
     if not options: return None
     scores=relevance(q,[x[2] for x in options])
